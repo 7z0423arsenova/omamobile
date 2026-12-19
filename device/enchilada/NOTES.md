@@ -137,12 +137,17 @@ Once in those 14 boots, 17.3 s in, as Hyprland started: `adreno
 5000000.gpu: [drm:a6xx_irq] *ERROR* gpu fault ring 0 fence ffffff0b status
 00DF05A5`, then `hangcheck recover!` with Hyprland as the offending task,
 and Hyprland crashed. About 6 s later the phone reset into Qualcomm's
-crash-dump mode (`05c6:900e`). Its RAM, read through that mode (read
-only), holds at least 11 kernel records after the last one the consoles
-printed (17.41 s), among them an arm64 register dump, but their text had
-not left the CPU caches, so the header and the call trace are lost;
-ramoops' oops records were empty. The 05:49 reset below also came about
-17 s in, but it went to slot A, not to that mode.
+crash-dump mode (`05c6:900e`). Its RAM was read through that mode by a
+short script on the laptop that speaks the Sahara protocol's
+memory-debug mode (as in the kernel's `drivers/accel/qaic/sahara.c`): it
+only answers the phone's hello and asks for memory reads, and sends no
+reset and no write. The RAM held at least 11 kernel records after the
+last one the consoles printed (17.41 s), among them an arm64 register
+dump, but their text had not left the CPU caches, so the header and the
+call trace are lost; ramoops' oops records were empty. The copy held
+everything that was in RAM, the Wi-Fi password among it, so it stayed
+private and was deleted after the reading. The 05:49 reset below also
+came about 17 s in, but it went to slot A, not to that mode.
 
 ## 2026-12-11, second phone: its slots and the writes made by hand
 
@@ -175,9 +180,10 @@ use-after-free fix, dynamic ftrace), plus the six netfilter matches of the
 2026-11-05 entry, Landlock and a built-in NFS client; built with clang.
 Mesa: Arch Linux ARM's, with freedreno, as in the 2026-12-09 entry below.
 The firmware the remote processors load (`qcom/sdm845/OnePlus/enchilada/`:
-`mba.mbn`, `modem.mbn`, `wlanmdsp.mbn` and the DSPs') came from
-sdm845-mainline's `firmware-oneplus-sdm845` repository at `3e31a0c3e5a0`,
-not yet from the phone's own partitions; none of it is committed. With
+`mba.mbn`, `modem.mbn`, `wlanmdsp.mbn` and the DSPs') was not read from
+this phone's partitions, and none of it is committed; since
+[#1374](https://github.com/derekross/omamobile/pull/1374) the owner's
+laptop reads it from the phone itself ([FIRMWARE.md](FIRMWARE.md)). With
 these files the ADSP, CDSP and SLPI also come up by themselves, about
 6 s in; audio and sensors were not tried. A read-only `tools/nv-backup`
 ran first (07:52), with the descriptor's `NV_PARTS`.
@@ -208,6 +214,19 @@ ran first (07:52), with the descriptor's `NV_PARTS`.
   ("invalid MAC address; choosing random"). A scan saw 2.4 and 5 GHz
   networks, NetworkManager joined the owner's network 8 to 11 s after
   the modem was up, and the phone's traffic went over it.
+- The WCN3990's DMA is behind the SMMU. The device tree puts it there
+  (`iommus = <&apps_smmu 0x0040 0x1>`, from `sdm845.dtsi`), and as it
+  probed, this kernel logged `platform 18800000.wifi: Adding to iommu
+  group 9`. `readlink` of its `iommu_group` wasn't run on these boots;
+  on 2026-12-19, on the 7.3.7 kernel of FIRMWARE.md's runs,
+  `readlink /sys/bus/platform/devices/18800000.wifi/iommu_group`
+  printed `../../../../kernel/iommu_groups/9`, a group of its own whose
+  `type` reads `DMA`, and `arm_smmu`'s `disable_bypass` read `Y`. On
+  both kernels the command line, ours with what the bootloader appends,
+  has no IOMMU or SMMU parameter (no `iommu.passthrough`, no
+  `arm-smmu.disable_bypass`), and the configuration keeps the defaults
+  that translate: `CONFIG_IOMMU_DEFAULT_DMA_STRICT=y` and
+  `CONFIG_ARM_SMMU_DISABLE_BYPASS_BY_DEFAULT=y`.
 - Started at boot (ordered after `multi-user.target`), the modem was up
   at 9.6 and 10.5 s and Wi-Fi associated at 17.8 and 18.6 s, in the two
   boots that did so.
@@ -251,7 +270,7 @@ one-second resolution of NTP's answer 24 s later; the offset did not
 change over 20 minutes, and 14 h 43 min into that boot the RTC plus the
 offset was still within 2.5 s of NTP time.
 
-## 2026-12-11, second phone: erase `userdata` before flashing over another install
+## 2026-12-11, second phone: a sparse `userdata` flash keeps an earlier install's data
 
 `userdata` had held another system's root, which keeps a partition table
 of its own inside the partition. The root of this port went on as a
@@ -262,8 +281,10 @@ it over the start of the ext4 file system, group descriptors included
 (the writer was not identified), and the root no longer mounted. Repaired
 from the RAM initramfs (`omamobile.initramfs`), the overwritten blocks
 saved first: the stray table's sectors zeroed, then `e2fsck -fy -b 32768
--B 4096` with an undo file; clean since, over five boots. Erase
-`userdata` before flashing a root over any other install.
+-B 4096` with an undo file; clean since, over five boots. An earlier
+install's data can therefore survive under a new root written as a
+sparse image; `tools/install-phone`'s `userdata` write has the same
+property.
 
 ## 2026-12-11, second phone: two failed boots
 
