@@ -15,8 +15,10 @@ V=3.24.2; SUM=9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773
 export ARCH=arm64
 mkdir -p "$O" "$O1" "$X" "$D" "$W/dl"; cd "$K"
 
-# Stage 2's kernel: defconfig without other vendors, modules or any storage driver
-if [ ! -f "$O/.configured" ]; then
+# Stage 2's kernel: defconfig without other vendors, modules or any storage driver.
+# Made again when this script or STAGE2_CONFIG has changed.
+C=$(cat "$S/build" ${STAGE2_CONFIG:+"$STAGE2_CONFIG"} | sha256sum)
+if [ "$(cat "$O/.configured" 2>/dev/null)" != "$C" ]; then
   make -s O="$O" defconfig
   for a in $(grep -oE '^CONFIG_ARCH_[A-Z0-9_]+=y' "$O/.config" | sed 's/CONFIG_//;s/=y//'); do
     if [ "$a" != ARCH_QCOM ] && grep -qE "^(menu)?config $a\$" arch/arm64/Kconfig.platforms; then
@@ -31,12 +33,13 @@ if [ ! -f "$O/.configured" ]; then
     -e LOGO -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e BLK_DEV_INITRD -e RD_GZIP -e DEVTMPFS -e TMPFS \
     -e MAGIC_SYSRQ --set-str LOCALVERSION -muyu-m1 -d LOCALVERSION_AUTO
   [ -z "${STAGE2_CONFIG:-}" ] || cat "$STAGE2_CONFIG" >> "$O/.config"
-  make -s O="$O" olddefconfig; touch "$O/.configured"
+  make -s O="$O" olddefconfig; echo "$C" > "$O/.configured"
 fi
 for c in SCSI MMC SCSI_UFSHCD BLK_DEV_NVME ATA MTD; do
   if grep -q "^CONFIG_$c=" "$O/.config"; then echo "storage option $c is on" >&2; exit 1; fi
 done
-for c in PINCTRL_SM8635 SM_GCC_8635 INTERCONNECT_QCOM_SM8635 FB_SIMPLE FONT_TER16x32 PSTORE_RAM; do
+for c in PINCTRL_SM8635 SM_GCC_8635 SM_TCSRCC_8650 INTERCONNECT_QCOM_SM8635 QCOM_LLCC PHY_SNPS_EUSB2 \
+  FB_SIMPLE FRAMEBUFFER_CONSOLE FONT_TER16x32 PSTORE_RAM BLK_DEV_INITRD RD_GZIP; do
   grep -q "^CONFIG_$c=y" "$O/.config" || { echo "missing $c" >&2; exit 1; }
 done
 make -s O="$O" -j"$J" Image qcom/sm8635-xiaomi-muyu.dtb
@@ -48,7 +51,7 @@ echo "$SUM  $T" | sha256sum -c --quiet
 if [ ! -f "$X/.unpacked" ]; then
   tar -xzf "$T" -C "$X"
   A=$(python3 -I "$TOP/tools/alpine-fetch.py" "$V" "$W/dl/apks" busybox-static kexec-tools dtc)
-  for a in $A; do tar -xzf "$a" -C "$X" --exclude=.PKGINFO --exclude='.SIGN.*' 2>/dev/null || true; done
+  for a in $A; do tar -xzf "$a" -C "$X" --warning=no-unknown-keyword --exclude=.PKGINFO --exclude='.SIGN.*'; done
   touch "$X/.unpacked"
 fi
 lib() { readlink -f "$(find "$X/usr/lib" "$X/lib" -name "$1" | sed -n 1p)"; }

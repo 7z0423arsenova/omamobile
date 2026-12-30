@@ -19,7 +19,7 @@ image holds two kernels:
 
 1. **Stage 1** runs on stock's device tree. Its config is
    [`chainload/stage1.config`](chainload/stage1.config) on top of `allnoconfig`:
-   no driver that could touch the hardware described there, and one CPU. Its
+   no driver for the SoC described there, and one CPU. Its
    init copies the bootloader's memory map into our device tree and starts
    stage 2 with `kexec`. The map had 17 regions on one boot of the 8 GB tablet
    and 18 on others. It is copied at every boot, so the image doesn't depend
@@ -32,8 +32,9 @@ image holds two kernels:
 
 The device tree is in
 [omamobile/linux-omamobile#513](https://github.com/omamobile/linux-omamobile/pull/513).
-With the kernel's build tools, `bc`, `python3` and `mkbootimg`, and
-`CROSS_COMPILE` set on a host that is not aarch64:
+With the kernel's build tools, `bc`, `python3`, `curl` and `mkbootimg`, and
+`CROSS_COMPILE` set on a host that is not aarch64. It downloads busybox, `kexec`
+and `fdtput` from Alpine Linux:
 
 ```sh
 KDIR=~/src/linux-omamobile OUT=~/muyu-m1 device/muyu/chainload/build

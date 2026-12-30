@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Stage 1, PID 1. The bootloader has started this kernel on the stock device
 # tree. Copy the bootloader's memory map into our device tree and start stage 2
-# with kexec. This kernel has no drivers: it cannot reach the storage.
+# with kexec. This kernel has no driver for the SoC: it cannot reach the storage.
 B=/c/busybox
 X="/c/lib/ld-musl-aarch64.so.1 --library-path /c/lib"
 D=/proc/device-tree
 log() { echo "muyu-chain: $1" > /dev/kmsg; }
-hold() { log "$1"; $B sleep 20; echo b > /proc/sysrq-trigger; while :; do $B sleep 60; done; }
-$B mount -t proc proc /proc
+hold() { log "$1"; $B sleep 20; $B reboot -f; while :; do $B sleep 60; done; }
+$B mount -t proc proc /proc || hold "no proc"
 # /proc/device-tree is a link into sysfs
 $B mount -t sysfs sysfs /sys || hold "no sysfs"
 $B mount -t tmpfs tmpfs /t || hold "no tmpfs"
@@ -23,10 +23,12 @@ set -- $R
 [ $# -ge 4 ] && [ $(($# % 4)) = 0 ] || hold "unexpected memory map of $# cells"
 $B cp /c/stage2.dtb /t/s.dtb || hold "copy failed"
 N=$($X /c/fdtget -l /t/s.dtb / | $B grep '^memory')
+[ -n "$N" ] || hold "no memory node in our device tree"
 $X /c/fdtput -t x /t/s.dtb "/$N" reg "$@" || hold "patch failed"
 log "$(($# / 4)) memory regions copied to $N"
-# --no-checks: the purgatory would hash both files with the caches off, which
-# takes about 17 s here, and a mismatch would only make it hang
+# --no-checks: the purgatory would hash the kernel, the initramfs and the device
+# tree again with the caches off, which takes about 18 s here, and a mismatch
+# would only make it hang
 $X /c/kexec -c -l --no-checks /c/Image --dtb=/t/s.dtb --initrd=/c/initrd --command-line="$($B cat /c/cmdline)" || hold "kexec load failed"
 log "starting stage 2"
 $X /c/kexec -e

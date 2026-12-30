@@ -117,19 +117,33 @@ stage 2 was built with some more options (USB gadget, power key, reboot reason);
 | Stage 1, until the jump | 0.68 s | 0.37 s | not read |
 | USB network answers after `fastboot boot` | 22 s | 4 s | no USB in this image |
 
-- **The purgatory's check costs about 17 s.** `kexec` hashes both files again just before the jump, with the caches off.
-  Stage 1 has no device that writes to memory, and a mismatch would only make it hang, so stage 1 uses `--no-checks`.
+- **The purgatory's check costs about 18 s.** Between the two kernels it hashes the second one, its initramfs and its device
+  tree again, with the caches off. The first two images also differ in a few options, but the time isn't in the kernels:
+  stage 1 jumps after 0.68 and 0.37 s, and stage 2 has its USB gadget 0.2 s after its start in both. Stage 1 has no
+  device that writes to memory, and a mismatch would only make it hang, so stage 1 uses `--no-checks`.
 - **The bootloader's ramdisk:** it gives stage 1 an lz4 ramdisk of 22 MB that isn't in our image, stock's from
   `vendor_boot` [I]. Stage 1 ignores it (`CONFIG_INITRAMFS_FORCE`).
 - **Stage 1's log** is in stock's ramoops region, and stage 2 finds it in `pstore`. After a restart into the installed
   system the region was empty, in the one case where I looked.
 - **Stage 2:** 8 CPUs at up to 2016, 2803 and 2918 MHz, 7.24 GiB of memory, the console on the panel at 3200x2136, the power
   and volume keys registered, USB at high speed, 37 temperature zones between 27 and 37 C, no error in the log. PSCI's
-  OS-initiated mode works after `kexec`: the cluster entered its idle state 274 times in the first half minute.
-- **The keys** were pressed by hand on the same kernel, started without stage 1 (the test in linux-omamobile#513):
-  power and both volume keys arrive.
+  OS-initiated mode works after `kexec`: the cluster entered its idle state 274 times in the first half minute, and the
+  firmware refused 11 more tries.
+- **The keys** were pressed by hand on the first version of linux-omamobile#513, in a test system that started without
+  stage 1: a local change had built the device tree into the kernel. Power and both volume keys arrive.
 - **Restart into fastboot** from stage 2 works with `CONFIG_NVMEM_REBOOT_MODE`: fastboot answered 7 s later.
 - **The image from `chainload/build`** showed its title, `8 of 8` CPUs, `0` disks and the countdown on the panel.
+- **Twice more in the evening**, with the second version of linux-omamobile#513 (tree `9470baa0723c`) and the test
+  system, at 20:26 with the scripts as they are now (`boot.img` `289f7e3c24d5…`): the test system reports the same as
+  above, USB after 4 s. Nobody looked at the screen in these two. At rest the cluster spent 91 % of 12 seconds in its
+  idle state (101 entries, none refused). The error detection of the last level cache (`qcom_edac`) starts, gets its
+  interrupt, and counts no errors.
+- **Once more on 2026-12-31**, after linux-omamobile#513 was rebased onto `3f8b3272b8b2` (tree `19635a56eda5`, `boot.img`
+  `216a0e8b8ec3…`), with the same scripts and test system: the same parts work, and the kernel log has the same lines as the
+  evening before. USB answered after 4 s. At rest the cluster spent 92 % of 12 seconds in its idle state (115 entries, none
+  refused). Nobody looked at the screen.
+- **When stage 1 fails**, it logs why and restarts after 20 seconds. Tried in QEMU with a device tree without a memory node
+  and with a `/proc` that can't be mounted, not on the tablet.
 
 ## 2026-12-25: memory-only first light
 
