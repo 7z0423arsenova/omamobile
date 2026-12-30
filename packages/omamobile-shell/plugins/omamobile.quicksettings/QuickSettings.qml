@@ -670,8 +670,15 @@ Item {
   }
 
 
+  Loader {
+    id: wakeLink
+    source: Qt.resolvedUrl("../omamobile.bar/WakeLinkClient.qml")
+  }
+
   SystemClock {
     id: clock
+    objectName: "quickSettingsClock"
+    enabled: root.opened && !(wakeLink.item && wakeLink.item.waking)
     precision: SystemClock.Minutes
   }
 
