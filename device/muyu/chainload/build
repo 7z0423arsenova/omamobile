@@ -15,6 +15,14 @@ V=3.24.2; SUM=9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773
 export ARCH=arm64
 mkdir -p "$O" "$O1" "$X" "$D" "$W/dl"; cd "$K"
 
+# Neither kernel may have a driver for the storage
+no_storage() {
+  local c
+  for c in SCSI MMC SCSI_UFSHCD BLK_DEV_NVME ATA MTD; do
+    if grep -q "^CONFIG_$c=" "$2"; then echo "$1: storage option $c is on" >&2; exit 1; fi
+  done
+}
+
 # Stage 2's kernel: defconfig without other vendors, modules or any storage driver.
 # Made again when this script or STAGE2_CONFIG has changed.
 C=$(cat "$S/build" ${STAGE2_CONFIG:+"$STAGE2_CONFIG"} | sha256sum)
@@ -35,9 +43,7 @@ if [ "$(cat "$O/.configured" 2>/dev/null)" != "$C" ]; then
   [ -z "${STAGE2_CONFIG:-}" ] || cat "$STAGE2_CONFIG" >> "$O/.config"
   make -s O="$O" olddefconfig; echo "$C" > "$O/.configured"
 fi
-for c in SCSI MMC SCSI_UFSHCD BLK_DEV_NVME ATA MTD; do
-  if grep -q "^CONFIG_$c=" "$O/.config"; then echo "storage option $c is on" >&2; exit 1; fi
-done
+no_storage "stage 2" "$O/.config"
 for c in PINCTRL_SM8635 SM_GCC_8635 SM_TCSRCC_8650 INTERCONNECT_QCOM_SM8635 QCOM_LLCC PHY_SNPS_EUSB2 \
   FB_SIMPLE FRAMEBUFFER_CONSOLE FONT_TER16x32 PSTORE_RAM BLK_DEV_INITRD RD_GZIP; do
   grep -q "^CONFIG_$c=y" "$O/.config" || { echo "missing $c" >&2; exit 1; }
@@ -105,6 +111,7 @@ make -s O="$O1" KCONFIG_ALLCONFIG="$D/stage1.config" allnoconfig
 while IFS= read -r l; do
   case $l in CONFIG_*) grep -qxF -- "$l" "$O1/.config" || { echo "stage 1: not set as asked: $l" >&2; exit 1; } ;; esac
 done < "$D/stage1.config"
+no_storage "stage 1" "$O1/.config"
 make -s O="$O1" -j"$J" Image
 # OS version and patch level as in stock's boot image
 mkbootimg --header_version 4 --kernel "$O1/arch/arm64/boot/Image" --os_version 14.0.0 --os_patch_level 2025-08 -o "$D/boot.img"
